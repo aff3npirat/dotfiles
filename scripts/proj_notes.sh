@@ -20,9 +20,7 @@ function fill_screen {
 
 # Usage: set_screen IDX_Y IDX_X STR
 function set_screen {
-    (( left=$1*$X + $2 ))
-    (( right=$left + ${#3} ))
-    screen="${screen:0:$left}$3${screen:$right}"
+    printf "\e[$1;$2H$3"
 }
 
 function print_screen {
@@ -49,13 +47,11 @@ function home_handler {
 	cmd="$cmd$c"
     fi
 
-    fill_screen ' '
-    set_screen 0 0 "search: $cmd"
-    set_screen 1 0 "-------"
+    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
     i=2
     while IFS= read -s -r -d ',' p && (( $i < Y )); do
 	(( $selected == i-2 )) && p=">$p"
-	set_screen i pad "$p"
+	printf '\e[%s;%sH%s' "$i" "$pad" "$p"
 	(( i+=1 ))
     done <<< "$(get_projects)"
 }
@@ -64,17 +60,14 @@ function note_handler {
     :;
 }
 
+printf '\e[2J'
 home_handler ''
-clear
-print_screen
-while IFS= read -r -s -n 1 c; do
-    is_invalid "$c" && continue
-    [[ "$c" == $'\e' ]] && read -r -s -n 2 cc && c="$c$cc"
+while IFS= read -r -s -N 1 c; do
+    [[ "$c" == $'\e' ]] && read -r -s -N 2 && c="$c$REPLY"
+    printf '\e[2J'
     if [[ "$state" == 'home' ]]; then
 	home_handler "$c"
     elif [[ "$state" == 'note' ]]; then
 	note_handler "$c"
     fi
-    clear
-    print_screen
 done
