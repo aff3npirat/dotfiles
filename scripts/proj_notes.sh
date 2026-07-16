@@ -1,26 +1,18 @@
 #!/bin/bash
 
+mapfile names
+exec 3>&1
+exec </dev/tty >/dev/tty
+
 X=80
-Y=10
+Y=20
 
 state='home'
 cmd=""
-screen=""
 
 function is_invalid {
     [[ "$1" == "" ]] && return  # special case 'Enter'
     #[[ "$1" =~ [c] ]]
-}
-
-function fill_screen {
-    for (( i=0; i < X*Y; i+=1 )); do
-	screen="$screen$1"
-    done
-}
-
-# Usage: set_screen IDX_Y IDX_X STR
-function set_screen {
-    printf "\e[$1;$2H$3"
 }
 
 function print_screen {
@@ -30,30 +22,29 @@ function print_screen {
     done
 }
 
-function get_projects {
-    echo "ProjA,ProjB,ProjC,ProjD"
-}
-
+first=0
 selected=0
 function home_handler {
     (( pad=X/5 ))
-    (( length=X - pad*2 ))
 
     if [[ $1 == $'\e[A' ]]; then
+	(( selected == 0 && first > 0 )) && (( first-=1 ))
 	(( selected > 0 )) && (( selected-=1 ))
     elif [[ $1 == $'\e[B' ]]; then
-	(( selected <= Y-2 )) && (( selected+=1 ))
+	(( selected == Y-3 )) && (( first+=1 ))
+	(( selected < Y-3 && selected < ${#names[*]}-1 )) && (( selected+=1 ))
     elif (( ${#cmd} < $X - 8 )); then
 	cmd="$cmd$c"
     fi
 
-    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
-    i=2
-    while IFS= read -s -r -d ',' p && (( $i < Y )); do
-	(( $selected == i-2 )) && p=">$p"
+    printf '\e[Hsearch: %s\n%s' "$selected" "------"
+    for (( i=3; i < Y+1; i+=1 )); do
+	p="${names[first+i-3]}"
+	(( $selected == i-3 )) && p=">$p"
 	printf '\e[%s;%sH%s' "$i" "$pad" "$p"
-	(( i+=1 ))
-    done <<< "$(get_projects)"
+    done
+
+    printf '\e[H'
 }
 
 function note_handler {
