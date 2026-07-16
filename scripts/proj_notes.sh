@@ -22,25 +22,22 @@ function print_screen {
     done
 }
 
-first=0
 selected=0
 function home_handler {
     (( pad=X/5 ))
 
     if [[ $1 == $'\e[A' ]]; then
-	(( selected == 0 && first > 0 )) && (( first-=1 ))
 	(( selected > 0 )) && (( selected-=1 ))
     elif [[ $1 == $'\e[B' ]]; then
-	(( selected == Y-3 )) && (( first+=1 ))
-	(( selected < Y-3 && selected < ${#names[*]}-1 )) && (( selected+=1 ))
+	(( selected < ${#names[*]}-1 )) && (( selected+=1 ))
     elif (( ${#cmd} < $X - 8 )); then
 	cmd="$cmd$c"
     fi
 
-    printf '\e[Hsearch: %s\n%s' "$selected" "------"
-    for (( i=3; i < Y+1; i+=1 )); do
-	p="${names[first+i-3]}"
-	(( $selected == i-3 )) && p=">$p"
+    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
+    for (( i=3; i < Y+1 && i+selected < ${#names[*]}+3; i+=1 )); do
+	p="${names[selected+i-3]}"
+	(( i == 3 )) && p=">$p"
 	printf '\e[%s;%sH%s' "$i" "$pad" "$p"
     done
 
