@@ -12,7 +12,7 @@ cmd=""
 
 function is_invalid {
     [[ "$1" == "" ]] && return  # special case 'Enter'
-    #[[ "$1" =~ [c] ]]
+    [[ "$1" =~ ['*'] ]]
 }
 
 function print_screen {
@@ -22,24 +22,28 @@ function print_screen {
     done
 }
 
-prev=0
-selected=0
-next=1
-[[ ${#names[@]} == 1 ]] && next=0
+declare prev selected next
 function home_handler {
     (( pad=X/5 ))
 
-    if [[ $1 == $'\e[A' ]]; then
+    if [[ "$1" == $'\e[A' ]]; then
 	selected=$prev
-    elif [[ $1 == $'\e[B' ]]; then
+    elif [[ "$1" == $'\e[B' ]]; then
 	selected=$next
-    elif (( ${#cmd} < $X - 8 )); then
-	cmd="$cmd$c"
+    else
+	selected=0
+	if [[ "$1" == $'\177' ]]; then
+	    cmd="${cmd:0:-1}"
+	elif (( ${#cmd} < $X - 8 )); then
+	    cmd="$cmd$c"
+	fi
     fi
 
     printf '\e[Hsearch: %s\n%s' "$cmd" "------"
     j=0
     i=3
+    prev=0
+    next=0
     while (( i < Y+1 && j < ${#names[*]} )); do
 	p="${names[j]}"
 	[[ "$p" =~ $cmd ]] || {
@@ -69,6 +73,7 @@ function note_handler {
 printf '\e[2J'
 home_handler ''
 while IFS= read -r -s -N 1 c; do
+    is_invalid "$c" && continue
     [[ "$c" == $'\e' ]] && read -r -s -N 2 && c="$c$REPLY"
     printf '\e[2J'
     if [[ "$state" == 'home' ]]; then
