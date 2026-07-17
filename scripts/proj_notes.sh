@@ -38,12 +38,13 @@ function home_handler {
 	    cmd="$cmd$c"
 	fi
     fi
-
-    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
+ 
     j=0
     i=3
     prev=0
     next=0
+    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
+    printf '\e[3;%sH>' "$(( pad-1 ))"
     while (( i < Y+1 && j < ${#names[*]} )); do
 	p="${names[j]}"
 	[[ "$p" =~ $cmd ]] || {
@@ -63,7 +64,7 @@ function home_handler {
 	(( i+=1 ))
     done
 
-    printf '\e[H'
+    printf '\e[0;%sH' "$(( ${#cmd}+9 ))"
 }
 
 function note_handler {
