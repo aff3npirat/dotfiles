@@ -22,23 +22,41 @@ function print_screen {
     done
 }
 
+prev=0
 selected=0
+next=1
+[[ ${#names[@]} == 1 ]] && next=0
 function home_handler {
     (( pad=X/5 ))
 
     if [[ $1 == $'\e[A' ]]; then
-	(( selected > 0 )) && (( selected-=1 ))
+	selected=$prev
     elif [[ $1 == $'\e[B' ]]; then
-	(( selected < ${#names[*]}-1 )) && (( selected+=1 ))
+	selected=$next
     elif (( ${#cmd} < $X - 8 )); then
 	cmd="$cmd$c"
     fi
 
     printf '\e[Hsearch: %s\n%s' "$cmd" "------"
-    for (( i=3; i < Y+1 && i+selected < ${#names[*]}+3; i+=1 )); do
-	p="${names[selected+i-3]}"
-	(( i == 3 )) && p=">$p"
+    j=0
+    i=3
+    while (( i < Y+1 && j < ${#names[*]} )); do
+	p="${names[j]}"
+	[[ "$p" =~ $cmd ]] || {
+	    (( j+=1 ))
+	    continue
+	}
+
+	(( j < selected )) && {
+	    prev=$j
+	    (( j+=1 ))
+	    continue
+	}
+
+	[[ $i == 4 ]] && next=$j
 	printf '\e[%s;%sH%s' "$i" "$pad" "$p"
+	(( j+=1 ))
+	(( i+=1 ))
     done
 
     printf '\e[H'
