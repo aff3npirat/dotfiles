@@ -1,41 +1,97 @@
 #!/bin/bash
 
-mapfile names
+declare -a names
+declare -a blocks
+declare -a csvLine
+declare -a headings
+declare -a headingIdxs
+declare csvIdx
+declare blockIdx
+declare fpath
+state='home'
+cmd=''
+
+read metaFile 
 exec 3>&1
 exec </dev/tty >/dev/tty
 
-X=80
-Y=20
+shopt -s checkwinsize; (:;:)
 
-state='home'
-cmd=""
+X="$COLUMNS"
+Y="$LINES"
+
+function get_term_size {
+    X="$COLUMNS"
+    Y="$LINES"
+}
+trap 'get_term_size' WINCH
 
 function is_invalid {
-    [[ "$1" == "" ]] && return  # special case 'Enter'
     [[ "$1" =~ ['*'] ]]
 }
 
-function print_screen {
-    for (( i=0; i < Y; i+=1 )); do
-	(( idx=i * X ))
-	echo "${screen:$idx:$X}"
+function get_names {
+    i=0
+    while IFS=',' read -s -r name _; do
+	names[i]="$name"
+	(( i+= 1 ))
     done
+} < "$metaFile"
+
+function read_selected {
+    local i=0
+    for (( ; i <= csvIdx; i+=1 )); do
+	IFS=',' read -s -r -a csvLine;
+    done < "$metaFile"
+
+    blockIdx="${csvLine[3]}"
+    fpath="${csvLine[2]}"
+    local block=""
+    unset blocks[@]
+    unset headings[@]
+    unset headingIdxs[@]
+    while IFS= read -s -r line; do
+	[[ "$line" == "---" ]] && {
+	    blocks+=("$block")
+	    block=""
+	    continue
+	}
+ 
+	[[ "$line" == '!['*']' ]] && {
+	    [[ "$block" || "$headings" ]] && {
+		headingIdxs+=(${#blocks[*]})
+		blocks+=("$block")
+		headingIdxs+=(${#blocks[*]})
+		block=""
+	    }
+	    headings+=("${line:2:-1}")
+	    headingIdxs+=(${#blocks[*]})
+	    continue
+	}
+
+	[[ "$line" || "$block" ]] && block="$block$line\n"
+    done < "$fpath"
 }
 
-declare prev selected next
+declare prev next
 function home_handler {
     (( pad=X/5 ))
 
     if [[ "$1" == $'\e[A' ]]; then
-	selected=$prev
+	csvIdx=$prev
     elif [[ "$1" == $'\e[B' ]]; then
-	selected=$next
+	csvIdx=$next
+    elif [[ "$1" == $'\n' ]]; then
+	state='note'
+	read_selected
+	note_handler ''
+	return
     else
-	selected=0
+	csvIdx=0
 	if [[ "$1" == $'\177' ]]; then
-	    cmd="${cmd:0:-1}"
+	    [[ "$cmd" ]] && cmd="${cmd:0:-1}"
 	elif (( ${#cmd} < $X - 8 )); then
-	    cmd="$cmd$c"
+	    cmd="$cmd$1"
 	fi
     fi
  
@@ -52,7 +108,7 @@ function home_handler {
 	    continue
 	}
 
-	(( j < selected )) && {
+	(( j < csvIdx )) && {
 	    prev=$j
 	    (( j+=1 ))
 	    continue
@@ -67,10 +123,17 @@ function home_handler {
     printf '\e[0;%sH' "$(( ${#cmd}+9 ))"
 }
 
-function note_handler {
-    :;
+function note_handler {	
+    if [[ "$1" == $'\e[C' ]]; then
+	(( blockIdx < ${#blocks[*]} - 1 )) && (( blockIdx+=1 ))
+    elif [[ "$1" == $'\e[D' ]]; then
+	(( blockIdx > 0 )) && (( blockIdx-=1 ))	
+    fi
+
+    printf '\e[2J\e[H%b' "${blocks[blockIdx]}" 
 }
 
+get_names
 printf '\e[2J'
 home_handler ''
 while IFS= read -r -s -N 1 c; do
