@@ -1,13 +1,8 @@
 #!/bin/bash
 
-declare -a names
-declare -a blocks
-declare -a csvLine
-declare -a headings
-declare -a headingIdxs
-declare csvIdx
-declare blockIdx
-declare fpath
+declare -a names blocks headings csvLine
+declare -a -i headingIdxs
+declare -i csvIdx blockIdx
 state='home'
 cmd=''
 
@@ -45,7 +40,7 @@ function read_selected {
     done < "$metaFile"
 
     blockIdx="${csvLine[3]}"
-    fpath="${csvLine[2]}"
+    local fpath="${csvLine[2]}"
     local block=""
     unset blocks[@]
     unset headings[@]
