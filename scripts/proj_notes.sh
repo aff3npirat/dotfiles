@@ -64,7 +64,7 @@ function read_selected {
 	    continue
 	}
 
-	[[ "$line" || "$block" ]] && block="$block$line\n"
+	[[ "$line" || "$block" ]] && block="$block$line"$'\n'
     done < "$fpath"
 }
 
@@ -118,14 +118,44 @@ function home_handler {
     printf '\e[0;%sH' "$(( ${#cmd}+9 ))"
 }
 
+declare charIdx
+declare xPos yPos
+function charPos {
+    IFS='[;' read -sp $'\e[6n' -d 'R' _ xPos yPos > /dev/tty
+    (( yPos-=2 ))  # subtract heading + index offset
+
+    (( numChar=yPos*X + xPos ))
+    charIdx=0
+    while IFS= read -s line; do
+	len=${#line}
+	(( charIdx+=len ))
+	(( len < X )) && len="$X"
+	(( numChar-=len ))
+	(( numChar <= 0 )) && {
+	    (( charIdx-=X - xPos ))
+	    break
+	}
+    done <<< "${blocks[blockIdx]}"
+}
+
 function note_handler {	
     if [[ "$1" == $'\e[C' ]]; then
 	(( blockIdx < ${#blocks[*]} - 1 )) && (( blockIdx+=1 ))
     elif [[ "$1" == $'\e[D' ]]; then
-	(( blockIdx > 0 )) && (( blockIdx-=1 ))	
+	(( blockIdx > 0 )) && (( blockIdx-=1 ))
+    else 
+	blocks[blockIdx]="${blocks[blockIdx]:0:charIdx}$1${blocks[blockIdx]:charIdx}"
     fi
 
-    printf '\e[2J\e[H%b' "${blocks[blockIdx]}" 
+    charPos
+    headerLine="charIdx: $charIdx | col: $xPos / row: $yPos"
+    printf '\e[2J\e[H%s' "$headerLine"
+    printf '\e[2;0H%b' "${blocks[blockIdx]}"
+
+    for (( i=2; i <= Y; i+=1 )); do
+	heading="${headings[i-2]}         "
+	printf '\e[%s;0H\e[12@%s' "$i" "${heading:0:9}|  "
+    done
 }
 
 get_names
