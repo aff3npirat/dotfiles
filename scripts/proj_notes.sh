@@ -2,7 +2,7 @@
 
 declare -a names blocks headings csvLine
 declare -a -i headingIdxs
-declare -i csvIdx blockIdx
+declare -i csvIdx blockIdx xPos yPos cursorOffset renderBegin renderLength lineOffset
 state='home'
 cmd=''
 
@@ -46,23 +46,22 @@ function read_selected {
     unset headings[@]
     unset headingIdxs[@]
     while IFS= read -s -r line; do
-	[[ "$line" == "---" ]] && {
-	    blocks+=("$block")
-	    block=""
-	    continue
-	}
- 
-	[[ "$line" == '!['*']' ]] && {
-	    [[ "$block" || "$headings" ]] && {
-		headingIdxs+=(${#blocks[*]})
-		blocks+=("$block")
-		headingIdxs+=(${#blocks[*]})
+	case "$line" in
+	    '!['*']') {
+		headings+=("${line:2:-1}")
+		if [[ ${#headings[*]} == '1' && ! "$block" ]]; then  #special case first section
+		    headingIdxs+=(0)
+		    continue
+		else
+		    (( headingIdxs+=(${#blocks[*]} + 1) ))
+		fi
+	    };&
+	    '---') {
+	        blocks+=("$block")
 		block=""
-	    }
-	    headings+=("${line:2:-1}")
-	    headingIdxs+=(${#blocks[*]})
-	    continue
-	}
+		continue
+	    };;
+	esac
 
 	[[ "$line" || "$block" ]] && block="$block$line"$'\n'
     done < "$fpath"
@@ -79,6 +78,8 @@ function home_handler {
     elif [[ "$1" == $'\n' ]]; then
 	state='note'
 	read_selected
+	xPos=0
+	yPos=0
 	note_handler ''
 	return
     else
@@ -118,44 +119,74 @@ function home_handler {
     printf '\e[0;%sH' "$(( ${#cmd}+9 ))"
 }
 
-declare charIdx
-declare xPos yPos
-function charPos {
-    IFS='[;' read -sp $'\e[6n' -d 'R' _ xPos yPos > /dev/tty
-    (( yPos-=2 ))  # subtract heading + index offset
-
-    (( numChar=yPos*X + xPos ))
-    charIdx=0
-    while IFS= read -s line; do
-	len=${#line}
-	(( charIdx+=len ))
-	(( len < X )) && len="$X"
-	(( numChar-=len ))
-	(( numChar <= 0 )) && {
-	    (( charIdx-=X - xPos ))
-	    break
-	}
+function get_render_offset {
+    renderBegin=0
+    renderLength=0
+    i=0
+    while IFS= read -sr line; do
+	for (( len=${#line} + 1; len > 0; len-=X )); do
+	    min=$len
+	    (( min > X )) && min=$X
+	    if (( i < lineOffset )); then
+		(( renderBegin+=min ))
+	    else
+		(( renderLength+=min ))
+	    fi
+	    (( i+=1 ))
+	    (( i - lineOffset == Y - 1 )) && return
+	done
     done <<< "${blocks[blockIdx]}"
 }
 
-function note_handler {	
-    if [[ "$1" == $'\e[C' ]]; then
-	(( blockIdx < ${#blocks[*]} - 1 )) && (( blockIdx+=1 ))
-    elif [[ "$1" == $'\e[D' ]]; then
-	(( blockIdx > 0 )) && (( blockIdx-=1 ))
-    else 
-	blocks[blockIdx]="${blocks[blockIdx]:0:charIdx}$1${blocks[blockIdx]:charIdx}"
-    fi
+function char_pos {
+    #IFS='[;' read -sp $'\e[6n' -d 'R' _ xPos yPos > /dev/tty
+    #(( yPos-=2 ))  # subtract heading + index offset  
 
-    charPos
-    headerLine="charIdx: $charIdx | col: $xPos / row: $yPos"
+    (( numChar=yPos*X + xPos ))
+    cursorOffset=0
+    while IFS= read -sr line; do
+	len=${#line}
+	(( cursorOffset+=len ))
+	(( len < X )) && len="$X"
+	(( numChar-=len ))
+	(( numChar <= 0 )) && {
+	    (( cursorOffset-=X - xPos ))
+	    break
+	}
+    done <<< "${blocks[blockIdx]:renderBegin:renderLength}"
+}
+
+function note_nav_input {
+    case "$1" in
+	$'\e[C') (( blockIdx < ${#blocks[*]} - 1 )) && { (( blockIdx+=1 )); lineOffset=0; };;
+	$'\e[D') (( blockIdx > 0 )) && { (( blockIdx-=1 )); lineOffset=0; };;
+	$'\e[A') (( lineOffset > 0 )) && { (( lineOffset-=1 )); get_render_offset; };;
+	$'\e[B') (( renderBegin+renderLength < ${#blocks[blockIdx]} )) && { (( lineOffset+=1 )); get_render_offset; };;
+	'h') (( xPos > 0 )) && (( xPos-=1 ));;	
+	'l') (( xPos < X-1 )) && (( xPos+=1 ));;
+	'j') (( yPos < Y-2 )) && (( yPos+=1 ));;
+	'k') (( yPos > 0 )) && (( yPos-=1 ));;
+	[a-zA-Z]) blocks[blockIdx]="${blocks[blockIdx]:0:cursorOffset}$1${blocks[blockIdx]:cursorOffset}";;
+    esac
+}
+
+function note_insert_input {
+    :;
+}
+
+function note_handler {	
+    note_nav_input "$1"
+    get_render_offset
+    char_pos
+    headerLine="cursorOffset: $cursorOffset | col: $xPos / row: $yPos | blockIdx: $blockIdx / numChars: ${#blocks[blockIdx]} / numBlocks: ${#blocks[*]} | lineOffset: $lineOffset / charOffset: $renderBegin / length: $renderLength"
     printf '\e[2J\e[H%s' "$headerLine"
-    printf '\e[2;0H%b' "${blocks[blockIdx]}"
+    printf '\e[2;0H%s' "${blocks[blockIdx]:renderBegin:renderLength-1}"
 
     for (( i=2; i <= Y; i+=1 )); do
 	heading="${headings[i-2]}         "
 	printf '\e[%s;0H\e[12@%s' "$i" "${heading:0:9}|  "
     done
+    printf '\e[%s;%sH' "$(( yPos + 1 ))" "$(( xPos + 1 ))"
 }
 
 get_names
