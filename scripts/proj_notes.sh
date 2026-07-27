@@ -80,9 +80,11 @@ function home_handler {
 	read_selected
 	xPos=0
 	yPos=0
+	lineOffset=0
+	get_render_offset
 	note_handler ''
 	return
-    else
+    elif [[ "$1" != *$'\e'* ]]; then
 	csvIdx=0
 	if [[ "$1" == $'\177' ]]; then
 	    [[ "$cmd" ]] && cmd="${cmd:0:-1}"
@@ -133,9 +135,29 @@ function get_render_offset {
 		(( renderLength+=min ))
 	    fi
 	    (( i+=1 ))
-	    (( i - lineOffset == Y - 1 )) && return
+	    (( i - lineOffset == Y - 1 )) && return 
 	done
     done <<< "${blocks[blockIdx]}"
+}
+
+# scroll down (increase offset)
+function inc_render_offset {
+    IFS= read -sr line <<< "${blocks[blockIdx]:renderBegin+renderLength}"
+    (( renderLength+=${#line} ))
+    IFS= read -sr line <<< "${blocks[blockIdx]:renderBegin}"
+    (( renderLength-=${#line} ))
+    (( renderBegin+=${#line} + 1 ))
+}
+
+# scroll up (decrease offset)
+function dec_render_offset {
+    IFS=$'\n' blockLines=(${| REPLY="${blocks[blockIdx]:renderBegin:renderLength}"; })
+    line="${blockLines[@]: -1:1}"
+    (( renderLength-=${#line} ))
+    IFS=$'\n' blockLines=(${| REPLY="${blocks[blockIdx]::renderBegin}"; })
+    line="${blockLines[@]: -1:1}"
+    (( renderLength+=${#line} ))
+    (( renderBegin-=${#line} + 1 ))
 }
 
 function char_pos {
@@ -158,14 +180,28 @@ function char_pos {
 
 function note_nav_input {
     case "$1" in
-	$'\e[C') (( blockIdx < ${#blocks[*]} - 1 )) && { (( blockIdx+=1 )); lineOffset=0; };;
-	$'\e[D') (( blockIdx > 0 )) && { (( blockIdx-=1 )); lineOffset=0; };;
-	$'\e[A') (( lineOffset > 0 )) && { (( lineOffset-=1 )); get_render_offset; };;
-	$'\e[B') (( renderBegin+renderLength < ${#blocks[blockIdx]} )) && { (( lineOffset+=1 )); get_render_offset; };;
-	'h') (( xPos > 0 )) && (( xPos-=1 ));;	
-	'l') (( xPos < X-1 )) && (( xPos+=1 ));;
-	'j') (( yPos < Y-2 )) && (( yPos+=1 ));;
-	'k') (( yPos > 0 )) && (( yPos-=1 ));;
+	$'\e[1;5C') (( blockIdx < ${#blocks[*]} - 1 )) && {
+	    (( blockIdx+=1 ))
+	    lineOffset=0
+	    get_render_offset 
+	};;
+	$'\e[1;5D') (( blockIdx > 0 )) && {
+	    (( blockIdx-=1 ))
+	    lineOffset=0
+	    get_render_offset 
+	};;
+	$'\e[1;5A') (( lineOffset > 0 )) && {
+	    (( lineOffset-=1 ))
+	    dec_render_offset 
+	};;
+	$'\e[1;5B') (( renderBegin+renderLength < ${#blocks[blockIdx]} )) && {
+	    (( lineOffset+=1 ))
+	    inc_render_offset
+	};;
+	$'\e[C') (( xPos < X - 1 )) && (( xPos+=1 ));;	
+	$'\e[D') (( xPos > 0 )) && (( xPos-=1 ));;
+	$'\e[B') (( yPos < Y - 2 )) && (( yPos+=1 ));;
+	$'\e[A') (( yPos > 0 )) && (( yPos-=1 ));;
 	[a-zA-Z]) blocks[blockIdx]="${blocks[blockIdx]:0:cursorOffset}$1${blocks[blockIdx]:cursorOffset}";;
     esac
 }
@@ -176,9 +212,8 @@ function note_insert_input {
 
 function note_handler {	
     note_nav_input "$1"
-    get_render_offset
     char_pos
-    headerLine="cursorOffset: $cursorOffset | col: $xPos / row: $yPos | blockIdx: $blockIdx / numChars: ${#blocks[blockIdx]} / numBlocks: ${#blocks[*]} | lineOffset: $lineOffset / charOffset: $renderBegin / length: $renderLength"
+    headerLine="offset: $renderBegin | length: $renderLength"
     printf '\e[2J\e[H%s' "$headerLine"
     printf '\e[2;0H%s' "${blocks[blockIdx]:renderBegin:renderLength-1}"
 
@@ -194,7 +229,7 @@ printf '\e[2J'
 home_handler ''
 while IFS= read -r -s -N 1 c; do
     is_invalid "$c" && continue
-    [[ "$c" == $'\e' ]] && read -r -s -N 2 && c="$c$REPLY"
+    [[ "$c" == $'\e' ]] && { read -rs -N 5 -t 0.001; c="$c$REPLY"; }
     printf '\e[2J'
     if [[ "$state" == 'home' ]]; then
 	home_handler "$c"
