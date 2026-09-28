@@ -6,6 +6,7 @@
 [[ -f ~/.config/user-dirs.dirs ]] && . ~/.config/user-dirs.dirs
 export XDG_DESKTOP_DIR
 export EDITOR=nano
+export PATH="$PATH:$HOME/bin"
 
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return

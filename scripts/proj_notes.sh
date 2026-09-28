@@ -1,6 +1,13 @@
 #!/bin/bash
 
-declare -a names blocks headings csvLine
+# All project names in csv file
+declare -a names
+# Content of selected project notes
+declare -a blocks
+declare -a csvLine
+# Section names
+declare -a headings
+# Indices of section lines in `blocks`
 declare -a -i headingIdxs
 declare -i csvIdx blockIdx xPos yPos cursorOffset renderBegin renderLength lineOffset
 state='home'
@@ -32,6 +39,10 @@ function get_names {
 	(( i+= 1 ))
     done
 } < "$metaFile"
+
+function store {
+    echo "$blocks" > "${csvLine[2]}"
+}
 
 function read_selected {
     local i=0
@@ -67,37 +78,43 @@ function read_selected {
     done < "$fpath"
 }
 
+function setup_note_handler {
+	    xPos=0
+	    yPos=0
+	    lineOffset=0
+	    get_render_offset
+	    note_handler ''
+}
+
 declare prev next
 function home_handler {
     (( pad=X/5 ))
 
-    if [[ "$1" == $'\e[A' ]]; then
-	csvIdx=$prev
-    elif [[ "$1" == $'\e[B' ]]; then
-	csvIdx=$next
-    elif [[ "$1" == $'\n' ]]; then
-	state='note'
-	read_selected
-	xPos=0
-	yPos=0
-	lineOffset=0
-	get_render_offset
-	note_handler ''
-	return
-    elif [[ "$1" != *$'\e'* ]]; then
-	csvIdx=0
-	if [[ "$1" == $'\177' ]]; then
-	    [[ "$cmd" ]] && cmd="${cmd:0:-1}"
-	elif (( ${#cmd} < $X - 8 )); then
-	    cmd="$cmd$1"
-	fi
-    fi
+    case "$1" in
+	$'\e[A') csvIdx=$prev;;
+	$'\e[B') csvIdx=$next;;
+	$'\n') {
+	    state='note'
+	    read_selected
+	    setup_note_handler
+	    return
+	};;
+	*$'\e'*) return;;
+	*) {
+	    csvIdx=0
+	    if [[ "$1" == $'\177' ]]; then
+		[[ "$cmd" ]] && cmd="${cmd:0:-1}"
+	    elif (( ${#cmd} < $X - 8 )); then
+		cmd="$cmd$1"
+	    fi
+	};;
+    esac
  
     j=0
     i=3
     prev=0
     next=0
-    printf '\e[Hsearch: %s\n%s' "$cmd" "------"
+    printf '\e[2J\e[Hsearch: %s\n%s' "$cmd" "------"
     printf '\e[3;%sH>' "$(( pad-1 ))"
     while (( i < Y+1 && j < ${#names[*]} )); do
 	p="${names[j]}"
@@ -160,11 +177,8 @@ function dec_render_offset {
     (( renderBegin-=${#line} + 1 ))
 }
 
-function char_pos {
-    #IFS='[;' read -sp $'\e[6n' -d 'R' _ xPos yPos > /dev/tty
-    #(( yPos-=2 ))  # subtract heading + index offset  
-
-    (( numChar=yPos*X + xPos ))
+function get_cursor_offset {
+    (( numChar=(yPos-1)*X + xPos ))
     cursorOffset=0
     while IFS= read -sr line; do
 	len=${#line}
@@ -202,18 +216,16 @@ function note_nav_input {
 	$'\e[D') (( xPos > 0 )) && (( xPos-=1 ));;
 	$'\e[B') (( yPos < Y - 2 )) && (( yPos+=1 ));;
 	$'\e[A') (( yPos > 0 )) && (( yPos-=1 ));;
-	[a-zA-Z]) blocks[blockIdx]="${blocks[blockIdx]:0:cursorOffset}$1${blocks[blockIdx]:cursorOffset}";;
+	*$'\e'*) ;;
+	$'\177') blocks[blockIdx]="${blocks[blockIdx]::renderBegin+cursorOffset-1}${blocks[blockIdx]:renderBegin+cursorOffset}";;
+	*) blocks[blockIdx]="${blocks[blockIdx]::renderBegin+cursorOffset}$1${blocks[blockIdx]:renderBegin+cursorOffset}";;
     esac
 }
 
-function note_insert_input {
-    :;
-}
-
-function note_handler {	
+function note_handler {
     note_nav_input "$1"
-    char_pos
-    headerLine="offset: $renderBegin | length: $renderLength"
+    get_cursor_offset
+    headerLine="renderOffset: $renderBegin | length: $renderLength | cursorOffset: $cursorOffset"
     printf '\e[2J\e[H%s' "$headerLine"
     printf '\e[2;0H%s' "${blocks[blockIdx]:renderBegin:renderLength-1}"
 
@@ -221,7 +233,7 @@ function note_handler {
 	heading="${headings[i-2]}         "
 	printf '\e[%s;0H\e[12@%s' "$i" "${heading:0:9}|  "
     done
-    printf '\e[%s;%sH' "$(( yPos + 1 ))" "$(( xPos + 1 ))"
+    printf '\e[%s;%sH' "$(( yPos + 2 ))" "$(( xPos + 1 ))"
 }
 
 get_names
@@ -230,7 +242,6 @@ home_handler ''
 while IFS= read -r -s -N 1 c; do
     is_invalid "$c" && continue
     [[ "$c" == $'\e' ]] && { read -rs -N 5 -t 0.001; c="$c$REPLY"; }
-    printf '\e[2J'
     if [[ "$state" == 'home' ]]; then
 	home_handler "$c"
     elif [[ "$state" == 'note' ]]; then
