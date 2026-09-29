@@ -14,6 +14,7 @@ update .bashrc
 update .bash_profile
 update .bash_logout
 update .xprofile
+update .vimrc
 
 update .config/alacritty
 update .config/i3
