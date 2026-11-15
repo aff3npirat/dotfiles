@@ -35,6 +35,7 @@ target_link_libraries(TEMPNAME
 # add test
 file(GLOB_RECURSIVE TEMPNAME-test-files test/*.cc)
 add_executable(TEMPNAME-test ${TEMPNAME-test-files})
+target_compile_options(TEMPNAME-test PRIVATE ${TEMPNAME-compile-options})
 target_link_libraries(TEMPNAME-test
     TEMPNAME-lib
     testsuite
