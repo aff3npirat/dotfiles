@@ -13,6 +13,9 @@ elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
     )
 endif ()
 
+# dependecies
+add_subdirectory(deps EXCLUDE_FROM_ALL)
+
 # collect source files
 file(GLOB_RECURSIVE TEMPNAME-lib-files src/*.cc)
 
@@ -34,4 +37,5 @@ file(GLOB_RECURSIVE TEMPNAME-test-files test/*.cc)
 add_executable(TEMPNAME-test ${TEMPNAME-test-files})
 target_link_libraries(TEMPNAME-test
     TEMPNAME-lib
+    testsuite
 )
