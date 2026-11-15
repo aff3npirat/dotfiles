@@ -28,6 +28,8 @@ set tabstop=4
 set shiftwidth=4
 set expandtab
 
+set number
+
 " Add optional packages.
 "
 " The matchit plugin makes the % command work better, but it is not backwards
