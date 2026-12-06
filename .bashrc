@@ -20,7 +20,7 @@ function set_ps1
     local blue='\[\e[34m\]'
     local magenta='\[\e[35m\]'
 
-    PS1="${blue}[\A] ${green}\u@${red}\s:${blue}\w${green} \$${reset}"
+    PS1="${blue}[\A] ${green}\u@${red}\s:${blue}\w${green} \$${reset}\n"
 }
 set_ps1
 unset -f set_ps1
